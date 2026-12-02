@@ -4,7 +4,7 @@ from .contracts import LiveView, Signal
 from ..primitives import decode
 
 
-def retain(signal, kind, item, event_at, as_of):
+def retain(signal, kind, item, event_at, as_of, plan=''):
     if kind == 'reservation':
         if as_of < item['closes']:
             signal.reservations.append(dict(item,at=event_at))
@@ -14,7 +14,7 @@ def retain(signal, kind, item, event_at, as_of):
     receiver = signal.exposure if kind == 'exposure' else signal.outcome
     if kind == 'exposure':
         if all(saved['receipt'] != item['receipt'] for saved in receiver):
-            receiver.append(dict(item,at=event_at))
+            receiver.append(dict(item,at=event_at,plan=plan))
     else:
         receiver.append(dict(item,at=event_at))
 
@@ -51,5 +51,5 @@ def fold(connection, catalog, at, enforce_at):
             if category == 'reading':
                 state.reading = {'observed_at':observed,**{key:item for key,item in values.items() if key != 'observed_at'}}
             else:
-                retain(state,category,values,observed,at)
+                retain(state,category,values,observed,at,operation['plan'])
     return LiveView(catalog.number,head,by_target)

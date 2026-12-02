@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS service_events (
     revision INTEGER NOT NULL,
     event_type TEXT NOT NULL,
     observed_at INTEGER NOT NULL,
-    report TEXT NOT NULL
+    report TEXT NOT NULL,
+    plan TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS service_events_target
     ON service_events(target, event_type, observed_at, revision);
@@ -38,5 +39,5 @@ CREATE TABLE IF NOT EXISTS served_requests (
     response TEXT NOT NULL,
     PRIMARY KEY(owner, request_id)
 );
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 COMMIT;

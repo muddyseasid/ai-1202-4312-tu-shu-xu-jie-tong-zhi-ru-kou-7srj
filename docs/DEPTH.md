@@ -28,5 +28,8 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/renewalerts/notice_candidates/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/renewalerts/renewal_card/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/renewalerts/reminder_launches/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-55 | 同一请求号在新版下复核 | 响应标出版本漂移，不改写已存回执 | `src/renewalerts/renewal_card/service.py` | `tests/test_receipt.py::TestReceipt::test_replay_under_new_edition_marks_drift_and_keeps_original_receipt` |
+| TRAP-56 | 新旧配比不同的曝光样本 | 按配比指纹分开累计，不混算卡方 | `src/renewalerts/reader_strata/strata_rules.py`、`src/renewalerts/exposure_monitor/service.py` | `tests/test_split_plan.py::TestSplitPlan::test_foreign_plan_exposures_are_not_mixed_into_chi_square` |
+| TRAP-57 | 回滚后已撤回模板再现 | 撤回标记跨回滚保留，召回与排序均排除 | `src/renewalerts/reminder_launches/reconcile.py` | `tests/test_edition.py::TestEdition::test_withdrawn_template_stays_out_of_recall_after_restore` |
 
 变动的完整示例在 `sample_data/loan-channels.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。

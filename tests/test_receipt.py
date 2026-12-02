@@ -71,6 +71,28 @@ class TestReceipt(Workspace):
             data=stored(connection,':'.join((self.reader.market,self.reader.role,self.reader.name)),original['request'])
         self.assertEqual(data['question'],original['query'])
 
+    def test_replay_under_new_edition_marks_drift_and_keeps_original_receipt(self):
+        # TRAP-55: re-checking a request id under a newer edition marks the drift, never rewrites the receipt.
+        self.install_catalog()
+        self.install_observations()
+        question=self.case['normal']
+        first=self.desk.lookup(question,self.reader)
+        self.assertNotIn('version_drift',first)
+        again=self.desk.lookup(question,self.reader)
+        self.assertEqual(again,first)
+        self.desk.stage(self.case['delta'])
+        self.desk.release({'expected':1,'batch':self.case['delta']['batch'],'aliases':self.case['aliases_next']})
+        drifted=self.desk.lookup(question,self.reader)
+        self.assertEqual(drifted['version_drift'],{'receipt_edition':1,'serving_edition':2})
+        self.assertEqual(drifted['versions'],dict(terms=2,index=2,policy=2,receipt=2))
+        owner=':'.join((self.reader.market,self.reader.role,self.reader.name))
+        with self.desk.store.transaction() as connection:
+            kept=stored(connection,owner,question['request'])
+        self.assertEqual(kept['edition'],1)
+        self.assertEqual(kept['result'],first)
+        summary=Desk(self.path).inspect()['traffic']
+        self.assertEqual(summary['by_edition'],{'1':1})
+
     def test_end_to_end_replay_reconciles_every_stage(self):
         actual=replay(self.desk)
         self.assertEqual(actual['health']['storage'],'wal')

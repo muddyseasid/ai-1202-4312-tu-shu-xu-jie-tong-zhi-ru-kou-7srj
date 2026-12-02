@@ -35,6 +35,22 @@ class TestEdition(Workspace):
         with self.desk.store.transaction() as tx:
             self.assertEqual(head(tx).tombstones,{'archived-proof':2})
 
+    def test_withdrawn_template_stays_out_of_recall_after_restore(self):
+        # TRAP-57: a template withdrawn before the rollback stays out of recall and ranking.
+        self.install_catalog()
+        self.install_observations()
+        baseline=self.desk.lookup(self.case['normal'],self.reader)
+        self.assertEqual(baseline['metrics']['considered'],2)
+        staged=self.desk.stage({'batch':'withdraw-standard','rows':[{'key':'desk-b','revision':2,'withdraw':True}]})
+        self.desk.release({'expected':1,'batch':staged['batch']})
+        self.desk.restore({'expected':2,'target':1})
+        with self.desk.store.transaction() as tx:
+            self.assertEqual(head(tx).tombstones,{'desk-b':2})
+            self.assertNotIn('desk-b',head(tx).rows)
+        restored=self.desk.lookup({**self.case['normal'],'request':'after-rollback','at':self.at+400},self.reader)
+        self.assertNotIn('desk-b',{row['key'] for row in restored['rows']})
+        self.assertEqual(restored['metrics']['considered'],1)
+
     def test_new_audience_is_enforced_after_restore(self):
         self.install_catalog()
         base = self.case['feed']['rows'][0]

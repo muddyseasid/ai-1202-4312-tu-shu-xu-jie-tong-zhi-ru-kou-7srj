@@ -1,4 +1,5 @@
 from ..primitives import Problem
+from ..reminder_launches.reconcile import split_signature
 from collections import Counter
 from hashlib import sha256
 
@@ -29,11 +30,18 @@ def evaluate(hits, notice, frame, states, intent):
         return skipped + [refuse(hit, 'STRATUM_SUPPORT_MISSING') for hit in arms.values()]
     policy = other.row['fields']
     split = {arm: candidate.row['fields']['basis_points']/10_000 for arm,candidate in arms.items()}
+    active = split_signature({(candidate.row['fields']['arm'], candidate.row['fields']['basis_points'])
+                              for candidate in arms.values()})
     samples = {}
+    held_out = 0
     for candidate in arms.values():
         live = states.get(candidate.row['key'])
         for seen in live.exposure if live else ():
             if frame.at-seen['at'] < policy['horizon'] and seen['arm'] in arms:
+                if seen.get('plan','') != active:
+                    # Recorded under a different split: kept for its own plan, never mixed here.
+                    held_out += 1
+                    continue
                 samples.setdefault(seen['receipt'], seen['arm'])
     chi_square = mismatch(Counter(samples.values()), split)
     gate = 'RENEWAL_ASSIGNED'
@@ -48,7 +56,8 @@ def evaluate(hits, notice, frame, states, intent):
     chosen = other if gate == 'RENEWAL_ASSIGNED' and bucket < policy['basis_points'] else baseline
     skipped.extend(refuse(candidate, 'ALTERNATE_NOTICE_SUPPRESSED') for candidate in arms.values() if candidate != chosen)
     return [allow(chosen, gate, 1.0, variant=chosen.row['fields']['arm'], bucket=bucket, channel=notice.mode,
-                  exposure_count=len(samples), sample_ratio_chi_square=chi_square), *skipped]
+                  exposure_count=len(samples), held_out_exposure_count=held_out,
+                  sample_ratio_chi_square=chi_square), *skipped]
 
 
 

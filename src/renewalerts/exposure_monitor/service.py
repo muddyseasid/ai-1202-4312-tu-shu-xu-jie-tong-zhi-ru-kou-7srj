@@ -1,6 +1,7 @@
 from .contracts import LiveEvent
 from .fold import fold
 from ..primitives import Problem, decode, integer, key, moment, real, stable
+from ..reminder_launches.reconcile import segment_plan, split_signature
 
 
 def validate(event):
@@ -25,10 +26,10 @@ def validate(event):
     return event
 
 
-def insert_reports(database, event):
-    statement = '''INSERT INTO service_events(event_id,target,event_type,revision,observed_at,report)
-                   VALUES (?, ?, ?, ?, ?, ?) RETURNING sequence'''
-    return database.execute(statement,(event.event,event.target,event.kind,event.revision,event.at,stable(event.values))).fetchone()[0]
+def insert_reports(database, event, plan=''):
+    statement = '''INSERT INTO service_events(event_id,target,event_type,revision,observed_at,report,plan)
+                   VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING sequence'''
+    return database.execute(statement,(event.event,event.target,event.kind,event.revision,event.at,stable(event.values),plan)).fetchone()[0]
 
 
 def write(connection, document, edition):
@@ -47,7 +48,11 @@ def write(connection, document, edition):
     if revision['revision'] != event.revision:
         raise Problem('STALE_EVENT_REVISION','revision',409)
     verify_transition(connection,event,revision)
-    return dict(event=marker,sequence=insert_reports(connection,event),replayed=False)
+    plan = ''
+    if event.kind == 'exposure':
+        # Stamp the split plan the exposure belongs to, so later editions never mix samples.
+        plan = split_signature(segment_plan(edition.rows,event.target,event.at))
+    return dict(event=marker,sequence=insert_reports(connection,event,plan),replayed=False)
 
 
 def snapshot(connection, edition, at):

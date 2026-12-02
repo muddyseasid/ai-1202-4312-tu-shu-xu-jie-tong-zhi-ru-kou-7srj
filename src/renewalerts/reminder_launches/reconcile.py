@@ -3,7 +3,7 @@ from math import ceil
 from itertools import groupby
 from operator import itemgetter
 
-from ..primitives import Problem
+from ..primitives import Problem, fingerprint
 
 
 def apply_changes(previous, incoming):
@@ -63,6 +63,20 @@ def strata(rows):
         segment = (settings['campaign'], settings['age_band'])
         schedule[segment].setdefault(settings['arm'], []).append((identity, settings))
     return schedule
+
+
+def segment_plan(rows, target, at):
+    """Live arm/basis-point pairs of the target's renewal segment at `at`."""
+    settings = rows[target]['fields']
+    segment = (settings['campaign'], settings['age_band'])
+    return {(row['fields']['arm'], row['fields']['basis_points']) for row in rows.values()
+            if (row['fields']['campaign'], row['fields']['age_band']) == segment
+            and row['opens'] <= at < row['closes']}
+
+
+def split_signature(plan):
+    """Fingerprint of a traffic split; exposure samples are tallied per split, never mixed."""
+    return fingerprint(sorted(plan))
 
 
 def summarize_change(before, after):

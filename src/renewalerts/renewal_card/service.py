@@ -23,12 +23,15 @@ def guard(connection, owner, request, message):
 
 def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
     values = render(frame,terms,retrieval,policy).summary()
+    if original is not None:
+        # Same request id re-checked under a newer edition: mark the drift, keep the stored receipt.
+        if original['edition'] != values['edition']:
+            values['version_drift'] = {'receipt_edition':original['edition'],'serving_edition':values['edition']}
+        return values
     row = (owner,frame.request,stamp,values['edition'],values['signal_head'],terms.original,stable(values))
     info = connection.execute('''INSERT INTO served_requests VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT(owner,request_id) DO UPDATE SET
-        edition=excluded.edition,signal_head=excluded.signal_head,question=excluded.question,response=excluded.response
-        WHERE served_requests.input_stamp=excluded.input_stamp AND served_requests.response<>excluded.response''',row)
-    if not info.rowcount and original is None:
+        ON CONFLICT(owner,request_id) DO NOTHING''',row)
+    if not info.rowcount:
         raise Problem('REQUEST_ID_CONFLICT','request',409)
     return values
 
@@ -68,7 +71,8 @@ def inspect_renewal_routing(receipts):
     by_channel = {}
     for channel, recent in sorted(deliveries.items()):
         counts = {variant: sum(selection[0] == variant for selection in recent) for variant in {item[0] for item in recent}}
-        by_channel[channel] = {'assignments': counts, 'highest_sample_ratio_signal': max(item[1] for item in recent),
+        by_channel[channel] = {'assignments': counts,
+                               'highest_sample_ratio_signal': max((item[1] for item in recent if item[1] is not None),default=None),
                                'automatic_fallbacks': sum(item[2] for item in recent)}
     return {'assignment_by_medium': by_channel, 'ineligible_by_version': {str(k): n for k,n in sorted(skips.items())},
             'assignment_health': summarize_ratio_over_time(receipts)}
